@@ -21,6 +21,24 @@ beforeEach(() => {
 })
 
 describe('successful requests', () => {
+  it('gets the current session', async () => {
+    const session = { authEnabled: true, user: null }
+    fetchMock.mockResolvedValue(fakeResponse(session))
+
+    await expect(api.getSession()).resolves.toEqual(session)
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.anything())
+  })
+
+  it('logs out', async () => {
+    fetchMock.mockResolvedValue(fakeResponse({ ok: true }))
+
+    await expect(api.logout()).resolves.toEqual({ ok: true })
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      expect.objectContaining({ method: 'POST' }),
+    )
+  })
+
   it('checks health', async () => {
     fetchMock.mockResolvedValue(
       fakeResponse({ ok: true, engine: 'tectonic', available: true, message: 'ready' }),
@@ -148,5 +166,16 @@ describe('errors', () => {
   it('uses a generic message when the error field is missing', async () => {
     fetchMock.mockResolvedValue(fakeResponse({}, { status: 418 }))
     await expect(api.health()).rejects.toThrow('Request failed (418)')
+  })
+
+  it('announces unauthorized responses', async () => {
+    const listener = vi.fn()
+    window.addEventListener('resume-studio:unauthorized', listener)
+    fetchMock.mockResolvedValue(fakeResponse({ error: 'Sign in required.' }, { status: 401 }))
+
+    await expect(api.listResumes()).rejects.toMatchObject({ status: 401 })
+
+    expect(listener).toHaveBeenCalledTimes(1)
+    window.removeEventListener('resume-studio:unauthorized', listener)
   })
 })

@@ -198,4 +198,25 @@ describe('Sidebar', () => {
     await user.click(screen.getByTitle('Close menu'))
     expect(props.onClose).toHaveBeenCalled()
   })
+
+  it('shows the signed-in user and signs out', async () => {
+    const user = userEvent.setup()
+    const onSignOut = vi.fn()
+    renderSidebar({
+      user: {
+        email: 'ada@example.com',
+        name: 'Ada Lovelace',
+        picture: null,
+        sub: '123',
+      },
+      onSignOut,
+    })
+
+    expect(screen.getByText('Ada Lovelace')).toBeInTheDocument()
+    expect(screen.getByText('ada@example.com')).toBeInTheDocument()
+    expect(screen.getByText('AL')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(onSignOut).toHaveBeenCalled()
+  })
 })

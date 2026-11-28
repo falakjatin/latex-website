@@ -2,13 +2,14 @@ import {
   AlertTriangle,
   FileText,
   Loader2,
+  LogOut,
   Plus,
   RefreshCw,
   Search,
   Upload,
   X,
 } from 'lucide-react'
-import type { Health, ResumeSummary } from '../types'
+import type { AuthUser, Health, ResumeSummary } from '../types'
 import { timeAgo } from '../utils'
 
 interface SidebarProps {
@@ -24,6 +25,8 @@ interface SidebarProps {
   onRecheck: () => void
   open: boolean
   onClose: () => void
+  user?: AuthUser | null
+  onSignOut?: () => void
 }
 
 function CompileDot({ resume }: { resume: ResumeSummary }) {
@@ -49,11 +52,23 @@ export function Sidebar({
   onRecheck,
   open,
   onClose,
+  user,
+  onSignOut,
 }: SidebarProps) {
   const needle = query.trim().toLowerCase()
   const filtered = needle
     ? resumes.filter((r) => r.title.toLowerCase().includes(needle))
     : resumes
+
+  const initials = user
+    ? user.name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0])
+        .join('')
+        .toUpperCase() || user.email[0]?.toUpperCase() || '?'
+    : ''
 
   return (
     <>
@@ -174,6 +189,35 @@ export function Sidebar({
                 )}
                 Recheck
               </button>
+            </div>
+          )}
+
+          {user && (
+            <div className="user-chip">
+              {user.picture ? (
+                <img
+                  className="user-avatar"
+                  src={user.picture}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className="user-avatar initials">{initials}</span>
+              )}
+              <span className="user-info">
+                <span className="user-name">{user.name}</span>
+                <span className="user-email">{user.email}</span>
+              </span>
+              {onSignOut && (
+                <button
+                  className="icon-btn signout-btn"
+                  onClick={onSignOut}
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <LogOut size={15} />
+                </button>
+              )}
             </div>
           )}
 

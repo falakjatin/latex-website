@@ -1,3 +1,15 @@
+export interface AuthUser {
+  email: string
+  name: string
+  picture: string | null
+  sub: string | null
+}
+
+export interface AuthSession {
+  authEnabled: boolean
+  user: AuthUser | null
+}
+
 export interface ResumeSummary {
   id: string
   title: string

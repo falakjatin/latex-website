@@ -18,9 +18,24 @@ function pdfsDir() {
   return path.join(dataDir(), 'pdfs')
 }
 
+export const LOCAL_OWNER = 'local'
+
 export async function initStore() {
   await fs.mkdir(resumesDir(), { recursive: true })
   await fs.mkdir(pdfsDir(), { recursive: true })
+}
+
+function normalizeOwner(owner) {
+  return typeof owner === 'string' && owner.trim() ? owner : LOCAL_OWNER
+}
+
+function ownerOf(resume) {
+  return normalizeOwner(resume.owner)
+}
+
+function canAccess(resume, owner) {
+  if (owner == null) return true
+  return ownerOf(resume) === normalizeOwner(owner)
 }
 
 function resumePath(id) {
@@ -60,32 +75,34 @@ async function writeResume(resume) {
   await fs.rename(tmp, target)
 }
 
-export async function listResumes() {
+export async function listResumes(owner = LOCAL_OWNER) {
   const files = await fs.readdir(resumesDir())
   const resumes = []
   for (const file of files) {
     if (!file.endsWith('.json') || file.endsWith('.tmp')) continue
     const id = file.slice(0, -'.json'.length)
     const resume = await readResume(id)
-    if (resume) resumes.push(publicSummary(resume))
+    if (resume && canAccess(resume, owner)) resumes.push(publicSummary(resume))
   }
   resumes.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   return resumes
 }
 
-export async function getResume(id) {
+export async function getResume(id, owner = LOCAL_OWNER) {
   const resume = await readResume(id)
-  if (!resume) return null
+  if (!resume || !canAccess(resume, owner)) return null
+  const { owner: _owner, ...rest } = resume
   return {
-    ...resume,
+    ...rest,
     pdfUrl: resume.compiledAt ? `/api/resumes/${resume.id}/pdf` : null,
   }
 }
 
-export async function createResume({ title, content }) {
+export async function createResume({ title, content, owner = LOCAL_OWNER }) {
   const now = new Date().toISOString()
   const resume = {
     id: randomUUID(),
+    owner: normalizeOwner(owner),
     title: title?.trim().slice(0, 120) || 'Untitled Resume',
     content: content ?? '',
     createdAt: now,
@@ -94,12 +111,12 @@ export async function createResume({ title, content }) {
     lastCompileOk: null,
   }
   await writeResume(resume)
-  return getResume(resume.id)
+  return getResume(resume.id, resume.owner)
 }
 
-export async function updateResume(id, patch) {
+export async function updateResume(id, patch, owner = LOCAL_OWNER) {
   const resume = await readResume(id)
-  if (!resume) return null
+  if (!resume || !canAccess(resume, owner)) return null
 
   if (typeof patch.title === 'string') {
     resume.title = patch.title.trim().slice(0, 120) || 'Untitled Resume'
@@ -109,31 +126,50 @@ export async function updateResume(id, patch) {
   }
   resume.updatedAt = new Date().toISOString()
   await writeResume(resume)
-  return getResume(id)
+  return getResume(id, owner)
 }
 
-export async function markCompiled(id, ok) {
+export async function markCompiled(id, ok, owner = LOCAL_OWNER) {
   const resume = await readResume(id)
-  if (!resume) return null
+  if (!resume || !canAccess(resume, owner)) return null
   resume.lastCompileOk = ok
   if (ok) resume.compiledAt = new Date().toISOString()
   await writeResume(resume)
-  return getResume(id)
+  return getResume(id, owner)
 }
 
-export async function deleteResume(id) {
+export async function deleteResume(id, owner = LOCAL_OWNER) {
   const resume = await readResume(id)
-  if (!resume) return false
+  if (!resume || !canAccess(resume, owner)) return false
   await fs.rm(resumePath(id), { force: true })
   await fs.rm(pdfPath(id), { force: true })
   return true
 }
 
-export async function duplicateResume(id) {
+export async function duplicateResume(id, owner = LOCAL_OWNER) {
   const resume = await readResume(id)
-  if (!resume) return null
+  if (!resume || !canAccess(resume, owner)) return null
   return createResume({
+    owner: ownerOf(resume),
     title: `${resume.title} (copy)`.slice(0, 120),
     content: resume.content,
   })
+}
+
+export async function claimLegacyResumes(owner) {
+  const target = normalizeOwner(owner)
+  if (target === LOCAL_OWNER) return 0
+
+  const files = await fs.readdir(resumesDir())
+  let claimed = 0
+  for (const file of files) {
+    if (!file.endsWith('.json') || file.endsWith('.tmp')) continue
+    const id = file.slice(0, -'.json'.length)
+    const resume = await readResume(id)
+    if (!resume || ownerOf(resume) !== LOCAL_OWNER) continue
+    resume.owner = target
+    await writeResume(resume)
+    claimed++
+  }
+  return claimed
 }

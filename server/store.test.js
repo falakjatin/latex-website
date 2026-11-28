@@ -13,6 +13,7 @@ import {
   deleteResume,
   duplicateResume,
   markCompiled,
+  claimLegacyResumes,
   pdfPath,
 } from './store.js'
 
@@ -237,5 +238,64 @@ describe('pdfPath', () => {
   it('stores pdfs inside the pdfs directory', () => {
     const id = '00000000-0000-4000-8000-000000000000'
     expect(pdfPath(id)).toBe(path.join(dir, 'pdfs', `${id}.pdf`))
+  })
+})
+
+describe('ownership', () => {
+  it('scopes lists and lookups to the owner', async () => {
+    const ada = await createResume({ title: 'Ada', content: 'a', owner: 'google:ada' })
+    const grace = await createResume({ title: 'Grace', content: 'g', owner: 'google:grace' })
+
+    expect((await listResumes('google:ada')).map((resume) => resume.id)).toEqual([ada.id])
+    expect((await listResumes('google:grace')).map((resume) => resume.id)).toEqual([grace.id])
+    expect(await listResumes('google:other')).toEqual([])
+
+    expect(await getResume(grace.id, 'google:ada')).toBeNull()
+    expect(await getResume(grace.id, 'google:grace')).not.toBeNull()
+  })
+
+  it('prevents cross-owner updates, compiles, deletes and duplicates', async () => {
+    const resume = await createResume({ title: 'Mine', content: 'x', owner: 'google:ada' })
+
+    expect(await updateResume(resume.id, { title: 'Stolen' }, 'google:grace')).toBeNull()
+    expect(await markCompiled(resume.id, true, 'google:grace')).toBeNull()
+    expect(await duplicateResume(resume.id, 'google:grace')).toBeNull()
+    expect(await deleteResume(resume.id, 'google:grace')).toBe(false)
+
+    const stillThere = await getResume(resume.id, 'google:ada')
+    expect(stillThere.title).toBe('Mine')
+  })
+
+  it('keeps local resumes separate from account owners', async () => {
+    const local = await createResume({ title: 'Local', content: 'x' })
+
+    expect(await listResumes('google:ada')).toEqual([])
+    expect((await listResumes('local')).map((resume) => resume.id)).toEqual([local.id])
+  })
+
+  it('lets local mode see and manage every resume', async () => {
+    const account = await createResume({ title: 'Account', content: 'a', owner: 'google:ada' })
+    const local = await createResume({ title: 'Local', content: 'l' })
+
+    const ids = (await listResumes(null)).map((resume) => resume.id).sort()
+    expect(ids).toEqual([account.id, local.id].sort())
+    expect(await getResume(account.id, null)).not.toBeNull()
+    expect((await updateResume(account.id, { title: 'Managed' }, null)).title).toBe('Managed')
+    expect(await deleteResume(local.id, null)).toBe(true)
+  })
+
+  it('claims legacy local resumes for the first account', async () => {
+    const legacy = await createResume({ title: 'Legacy', content: 'x' })
+
+    expect(await claimLegacyResumes('google:ada')).toBe(1)
+    expect((await listResumes('google:ada')).map((resume) => resume.id)).toEqual([legacy.id])
+
+    expect(await claimLegacyResumes('google:grace')).toBe(0)
+    expect(await listResumes('google:grace')).toEqual([])
+  })
+
+  it('does not expose the owner on returned documents', async () => {
+    const resume = await createResume({ title: 'Hidden', owner: 'google:ada' })
+    expect(await getResume(resume.id, 'google:ada')).not.toHaveProperty('owner')
   })
 })

@@ -1,4 +1,5 @@
 import type {
+  AuthSession,
   CompileFailure,
   CompileSuccess,
   Health,
@@ -33,12 +34,19 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
         : `Request failed (${res.status})`
+    if (res.status === 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('resume-studio:unauthorized'))
+    }
     throw new ApiError(message, res.status, data)
   }
   return data as T
 }
 
 export const api = {
+  getSession: () => request<AuthSession>('/api/auth/session'),
+
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
   health: () => request<Health>('/api/health'),
 
   listTemplates: () => request<{ templates: Template[] }>('/api/templates'),

@@ -19,6 +19,7 @@ import {
 
 import { ApiError, api } from './api'
 import type {
+  AuthSession,
   CompileFailure,
   Health,
   Resume,
@@ -29,6 +30,7 @@ import { Editor } from './components/Editor'
 import { Sidebar } from './components/Sidebar'
 import { Preview, type CompileError } from './components/Preview'
 import { NewResumeModal } from './components/NewResumeModal'
+import { LoginScreen } from './components/LoginScreen'
 import { slugify } from './utils'
 
 type ViewMode = 'split' | 'editor' | 'preview'
@@ -46,6 +48,14 @@ function summaryOf(resume: Resume): ResumeSummary {
 }
 
 export default function App() {
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [checkingSession, setCheckingSession] = useState(true)
+  const [sessionError, setSessionError] = useState<string | null>(null)
+  const [sessionAttempt, setSessionAttempt] = useState(0)
+  const [authError, setAuthError] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get('auth_error'),
+  )
+
   const [resumes, setResumes] = useState<ResumeSummary[]>([])
   const [templates, setTemplates] = useState<Template[]>([])
   const [health, setHealth] = useState<Health | null>(null)
@@ -90,6 +100,55 @@ export default function App() {
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
+  useEffect(() => {
+    let cancelled = false
+    setCheckingSession(true)
+    setSessionError(null)
+
+    api
+      .getSession()
+      .then((value) => {
+        if (cancelled) return
+        setSession(value)
+        setCheckingSession(false)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setSessionError(err instanceof Error ? err.message : 'Could not reach the server.')
+        setCheckingSession(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [sessionAttempt])
+
+  useEffect(() => {
+    if (!authError) return
+    const url = new URL(window.location.href)
+    if (!url.searchParams.has('auth_error')) return
+    url.searchParams.delete('auth_error')
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [authError])
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setSession((prev) => (prev && prev.authEnabled ? { ...prev, user: null } : prev))
+    }
+    window.addEventListener('resume-studio:unauthorized', onUnauthorized)
+    return () => window.removeEventListener('resume-studio:unauthorized', onUnauthorized)
+  }, [])
+
+  const signOut = useCallback(async () => {
+    try {
+      await api.logout()
+    } catch {
+      /* Clear the local session even if the server is unreachable. */
+    }
+    setAuthError(null)
+    setSession((prev) => (prev ? { ...prev, user: null } : prev))
+  }, [])
+
   const checkHealth = useCallback(async () => {
     setCheckingHealth(true)
     try {
@@ -106,7 +165,11 @@ export default function App() {
     }
   }, [])
 
+  const canLoadWorkspace =
+    !checkingSession && !sessionError && (!session?.authEnabled || Boolean(session.user))
+
   useEffect(() => {
+    if (!canLoadWorkspace) return
     let cancelled = false
     ;(async () => {
       const [list, healthResult, templateResult] = await Promise.allSettled([
@@ -139,7 +202,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [canLoadWorkspace])
 
   useEffect(() => {
     if (!selectedId) {
@@ -432,6 +495,45 @@ export default function App() {
 
   const showDocument = Boolean(selectedId) && Boolean(resume) && resume?.id === selectedId && !loadError
 
+  if (checkingSession) {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="brand-mark login-mark">
+            <Loader2 size={20} className="spin" />
+          </div>
+          <h1>Resume Studio</h1>
+          <p className="login-copy">Checking your session…</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (sessionError) {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="login-mark login-mark-error">
+            <AlertCircle size={22} />
+          </div>
+          <h1>Couldn’t reach Resume Studio</h1>
+          <p className="login-copy">{sessionError}</p>
+          <button
+            className="primary-btn"
+            onClick={() => setSessionAttempt((value) => value + 1)}
+          >
+            <RefreshCw size={15} />
+            Try again
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (session?.authEnabled && !session.user) {
+    return <LoginScreen error={authError} />
+  }
+
   return (
     <div className="app">
       <Sidebar
@@ -447,6 +549,8 @@ export default function App() {
         onRecheck={() => void checkHealth()}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        user={session?.user ?? null}
+        onSignOut={() => void signOut()}
       />
 
       <main className="main">
