@@ -156,6 +156,30 @@ export async function duplicateResume(id, owner = LOCAL_OWNER) {
   })
 }
 
+export async function importResume(record, owner = LOCAL_OWNER) {
+  if (!record || typeof record.id !== 'string' || !/^[a-f0-9-]{36}$/i.test(record.id)) {
+    return null
+  }
+
+  const now = new Date().toISOString()
+  const resume = {
+    id: record.id,
+    owner: normalizeOwner(owner),
+    title:
+      typeof record.title === 'string' && record.title.trim()
+        ? record.title.trim().slice(0, 120)
+        : 'Untitled Resume',
+    content: typeof record.content === 'string' ? record.content : '',
+    createdAt: typeof record.createdAt === 'string' ? record.createdAt : now,
+    updatedAt: typeof record.updatedAt === 'string' ? record.updatedAt : now,
+    compiledAt: typeof record.compiledAt === 'string' ? record.compiledAt : null,
+    lastCompileOk:
+      typeof record.lastCompileOk === 'boolean' ? record.lastCompileOk : null,
+  }
+  await writeResume(resume)
+  return resume
+}
+
 export async function claimLegacyResumes(owner) {
   const target = normalizeOwner(owner)
   if (target === LOCAL_OWNER) return 0

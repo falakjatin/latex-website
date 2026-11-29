@@ -219,4 +219,35 @@ describe('Sidebar', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(onSignOut).toHaveBeenCalled()
   })
+
+  it('offers to connect Google Drive when available', () => {
+    renderSidebar({
+      drive: { authEnabled: true, available: true, connected: false, folderName: null },
+    })
+
+    expect(
+      screen.getByRole('link', { name: /Connect Google Drive/ }),
+    ).toHaveAttribute('href', '/api/drive/connect')
+    expect(screen.getByText(/Files are stored locally/)).toBeInTheDocument()
+  })
+
+  it('shows a connected Drive and disconnects it', async () => {
+    const user = userEvent.setup()
+    const onDisconnectDrive = vi.fn()
+    renderSidebar({
+      drive: {
+        authEnabled: true,
+        available: true,
+        connected: true,
+        folderName: 'Resume Studio',
+      },
+      onDisconnectDrive,
+    })
+
+    expect(screen.getByText(/Resume Studio · synced/)).toBeInTheDocument()
+    expect(screen.getByText('Saving to your Google Drive')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect Google Drive' }))
+    expect(onDisconnectDrive).toHaveBeenCalled()
+  })
 })

@@ -24,6 +24,8 @@ vi.mock('./components/Editor', () => ({
 const apiMocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   logout: vi.fn(),
+  getDriveStatus: vi.fn(),
+  disconnectDrive: vi.fn(),
   health: vi.fn(),
   listTemplates: vi.fn(),
   listResumes: vi.fn(),
@@ -105,6 +107,13 @@ beforeEach(() => {
 
   apiMocks.getSession.mockReset().mockResolvedValue({ authEnabled: false, user: null })
   apiMocks.logout.mockReset().mockResolvedValue({ ok: true })
+  apiMocks.getDriveStatus.mockReset().mockResolvedValue({
+    authEnabled: false,
+    available: false,
+    connected: false,
+    folderName: null,
+  })
+  apiMocks.disconnectDrive.mockReset().mockResolvedValue({ ok: true })
   apiMocks.health.mockReset().mockResolvedValue(healthOk)
   apiMocks.listTemplates.mockReset().mockResolvedValue({ templates })
   apiMocks.listResumes.mockReset().mockImplementation(async () => ({

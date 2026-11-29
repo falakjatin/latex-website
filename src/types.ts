@@ -10,6 +10,13 @@ export interface AuthSession {
   user: AuthUser | null
 }
 
+export interface DriveStatus {
+  authEnabled: boolean
+  available: boolean
+  connected: boolean
+  folderName: string | null
+}
+
 export interface ResumeSummary {
   id: string
   title: string

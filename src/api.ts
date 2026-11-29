@@ -2,6 +2,7 @@ import type {
   AuthSession,
   CompileFailure,
   CompileSuccess,
+  DriveStatus,
   Health,
   Resume,
   ResumeSummary,
@@ -46,6 +47,11 @@ export const api = {
   getSession: () => request<AuthSession>('/api/auth/session'),
 
   logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
+  getDriveStatus: () => request<DriveStatus>('/api/drive/status'),
+
+  disconnectDrive: () =>
+    request<{ ok: boolean }>('/api/drive/disconnect', { method: 'POST' }),
 
   health: () => request<Health>('/api/health'),
 

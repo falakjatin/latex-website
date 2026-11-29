@@ -1,15 +1,17 @@
 import {
   AlertTriangle,
   FileText,
+  HardDrive,
   Loader2,
   LogOut,
   Plus,
   RefreshCw,
   Search,
+  Unplug,
   Upload,
   X,
 } from 'lucide-react'
-import type { AuthUser, Health, ResumeSummary } from '../types'
+import type { AuthUser, DriveStatus, Health, ResumeSummary } from '../types'
 import { timeAgo } from '../utils'
 
 interface SidebarProps {
@@ -27,6 +29,9 @@ interface SidebarProps {
   onClose: () => void
   user?: AuthUser | null
   onSignOut?: () => void
+  drive?: DriveStatus | null
+  driveBusy?: boolean
+  onDisconnectDrive?: () => void
 }
 
 function CompileDot({ resume }: { resume: ResumeSummary }) {
@@ -54,6 +59,9 @@ export function Sidebar({
   onClose,
   user,
   onSignOut,
+  drive,
+  driveBusy = false,
+  onDisconnectDrive,
 }: SidebarProps) {
   const needle = query.trim().toLowerCase()
   const filtered = needle
@@ -192,6 +200,47 @@ export function Sidebar({
             </div>
           )}
 
+          {drive?.available && (
+            drive.connected ? (
+              <div className="drive-chip connected">
+                <span className="drive-icon">
+                  <HardDrive size={15} />
+                </span>
+                <span className="drive-info">
+                  <span className="drive-title">Google Drive</span>
+                  <span className="drive-sub">
+                    {drive.folderName ?? 'Resume Studio'} · synced
+                  </span>
+                </span>
+                {onDisconnectDrive && (
+                  <button
+                    className="icon-btn drive-action"
+                    onClick={onDisconnectDrive}
+                    disabled={driveBusy}
+                    title="Disconnect Google Drive"
+                    aria-label="Disconnect Google Drive"
+                  >
+                    {driveBusy ? (
+                      <Loader2 size={14} className="spin" />
+                    ) : (
+                      <Unplug size={14} />
+                    )}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <a className="drive-chip connect" href="/api/drive/connect">
+                <span className="drive-icon">
+                  <HardDrive size={15} />
+                </span>
+                <span className="drive-info">
+                  <span className="drive-title">Connect Google Drive</span>
+                  <span className="drive-sub">Save resumes to your own Drive</span>
+                </span>
+              </a>
+            )
+          )}
+
           {user && (
             <div className="user-chip">
               {user.picture ? (
@@ -221,7 +270,11 @@ export function Sidebar({
             </div>
           )}
 
-          <p className="footer-hint">Files are stored locally in ./data</p>
+          <p className="footer-hint">
+            {drive?.connected
+              ? 'Saving to your Google Drive'
+              : 'Files are stored locally in ./data'}
+          </p>
         </div>
       </aside>
     </>

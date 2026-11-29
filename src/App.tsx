@@ -21,6 +21,7 @@ import { ApiError, api } from './api'
 import type {
   AuthSession,
   CompileFailure,
+  DriveStatus,
   Health,
   Resume,
   ResumeSummary,
@@ -60,6 +61,8 @@ export default function App() {
   const [templates, setTemplates] = useState<Template[]>([])
   const [health, setHealth] = useState<Health | null>(null)
   const [checkingHealth, setCheckingHealth] = useState(true)
+  const [drive, setDrive] = useState<DriveStatus | null>(null)
+  const [driveBusy, setDriveBusy] = useState(false)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [resume, setResume] = useState<Resume | null>(null)
@@ -132,6 +135,20 @@ export default function App() {
   }, [authError])
 
   useEffect(() => {
+    const url = new URL(window.location.href)
+    const connected = url.searchParams.get('drive')
+    const error = url.searchParams.get('drive_error')
+    if (!connected && !error) return
+
+    if (error) flash(error, 'error')
+    else flash('Google Drive connected')
+
+    url.searchParams.delete('drive')
+    url.searchParams.delete('drive_error')
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  }, [flash])
+
+  useEffect(() => {
     const onUnauthorized = () => {
       setSession((prev) => (prev && prev.authEnabled ? { ...prev, user: null } : prev))
     }
@@ -148,6 +165,29 @@ export default function App() {
     setAuthError(null)
     setSession((prev) => (prev ? { ...prev, user: null } : prev))
   }, [])
+
+  const handleDisconnectDrive = useCallback(async () => {
+    if (
+      !window.confirm(
+        'Disconnect Google Drive? Your documents stay in Drive and a copy is saved locally so you can keep working.',
+      )
+    ) {
+      return
+    }
+    setDriveBusy(true)
+    try {
+      await api.disconnectDrive()
+      setDrive((prev) => (prev ? { ...prev, connected: false, folderName: null } : prev))
+      const list = await api.listResumes()
+      setResumes(list.resumes)
+      setSelectedId(list.resumes[0]?.id ?? null)
+      flash('Google Drive disconnected')
+    } catch (err) {
+      flash(err instanceof Error ? err.message : 'Could not disconnect Google Drive.', 'error')
+    } finally {
+      setDriveBusy(false)
+    }
+  }, [flash])
 
   const checkHealth = useCallback(async () => {
     setCheckingHealth(true)
@@ -172,10 +212,11 @@ export default function App() {
     if (!canLoadWorkspace) return
     let cancelled = false
     ;(async () => {
-      const [list, healthResult, templateResult] = await Promise.allSettled([
+      const [list, healthResult, templateResult, driveResult] = await Promise.allSettled([
         api.listResumes(),
         api.health(),
         api.listTemplates(),
+        api.getDriveStatus(),
       ])
       if (cancelled) return
 
@@ -198,6 +239,7 @@ export default function App() {
       setCheckingHealth(false)
 
       if (templateResult.status === 'fulfilled') setTemplates(templateResult.value.templates)
+      if (driveResult.status === 'fulfilled') setDrive(driveResult.value)
     })()
     return () => {
       cancelled = true
@@ -551,6 +593,9 @@ export default function App() {
         onClose={() => setSidebarOpen(false)}
         user={session?.user ?? null}
         onSignOut={() => void signOut()}
+        drive={drive}
+        driveBusy={driveBusy}
+        onDisconnectDrive={() => void handleDisconnectDrive()}
       />
 
       <main className="main">

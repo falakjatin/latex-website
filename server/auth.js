@@ -3,12 +3,15 @@ import path from 'node:path'
 import { promises as fs } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+import { DRIVE_SCOPE } from './drive.js'
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 
 export const COOKIES = {
   session: 'resume_session',
   state: 'resume_oauth_state',
+  driveIntent: 'resume_drive_intent',
 }
 
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -215,15 +218,22 @@ export function googleRedirectUri(req) {
   return `${requestOrigin(req)}/api/auth/google/callback`
 }
 
-export function buildGoogleAuthUrl(req, state) {
+export function buildGoogleAuthUrl(req, state, { drive = false } = {}) {
+  const scope = drive
+    ? `openid email profile ${DRIVE_SCOPE}`
+    : 'openid email profile'
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID,
     redirect_uri: googleRedirectUri(req),
     response_type: 'code',
-    scope: 'openid email profile',
+    scope,
     state,
-    prompt: 'select_account',
+    prompt: drive ? 'consent' : 'select_account',
   })
+  if (drive) {
+    params.set('access_type', 'offline')
+    params.set('include_granted_scopes', 'true')
+  }
   return `${GOOGLE_AUTH_URL}?${params.toString()}`
 }
 
